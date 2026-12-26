@@ -1,7 +1,7 @@
 ---
 title: "Control Groups (cgroups)"
 created: 2026-03-11
-updated: 2026-12-24
+updated: 2026-12-26
 type: concept
 tags: [concept, containers, devsecops, hardening]
 ---
@@ -77,7 +77,7 @@ Inside a container or on a host without the Docker client:
 | Layout | One hierarchy per controller | One unified hierarchy |
 | `stat -fc %T /sys/fs/cgroup` | `tmpfs` | `cgroup2fs` |
 | Default since | — | Fedora 31, Debian 11, Ubuntu 21.10 |
-| `release_agent` | Yes, used in a container escape | No |
+| When a group empties | The kernel can run the program in `release_agent`, used in a container escape | The kernel updates `populated` in `cgroup.events`, nothing is run |
 
 `docker info | grep -i cgroup` prints the version Docker is using.
 

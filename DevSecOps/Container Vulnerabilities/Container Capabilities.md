@@ -1,7 +1,7 @@
 ---
 title: "Container Capabilities"
 created: 2026-03-11
-updated: 2026-12-25
+updated: 2026-12-26
 type: concept
 tags: [concept, containers, devsecops, exploitation, linux]
 ---
@@ -32,7 +32,13 @@ Capabilities that can lead to an escape:
 
 ## cgroup v1 release_agent Escape
 
-When the last process leaves a cgroup that has `notify_on_release` set, the host kernel runs the program named in the hierarchy's `release_agent`, as root and outside the container.
+When a cgroup has `notify_on_release` set to 1 and its last process leaves, with no child groups remaining, the kernel runs the program named in `release_agent`. That program starts on the host as root, outside the container.
+
+![The notify_on_release flag is set on the child group job, and release_agent in the top group holds the host path of release.sh. When the only process in job exits, the kernel sees the flag, reads the path from the top group and starts the script on the host as root](../../Attachments/figures/cgroup-release-agent.svg)
+
+- `notify_on_release` exists in every group and is set per group. A new group copies the value of its parent.
+- `release_agent` exists **only in the top group** of a mounted hierarchy. The child group has no such file, so the path is always written at the top. Trying to write one there fails with `Permission denied`.
+- Letting root choose this program was harmless while only the host's root could write the file. A container with too much power breaks that assumption: its root chooses what the host runs.
 
 ### Preconditions
 
@@ -41,7 +47,7 @@ When the last process leaves a cgroup that has `notify_on_release` set, the host
 3. No AppArmor profile that blocks `mount` (Docker's `docker-default` does), and seccomp allowing it
 4. **cgroup v1** mounted read-write
 
-cgroup v2 has no `release_agent` file, so this doesn't work on hosts that only run v2. Docker's documentation lists v2 as the default since Fedora 31, Debian 11 and Ubuntu 21.10. Check first:
+cgroup v2 has no `release_agent` file: the kernel only updates `cgroup.events` when a group empties, and a program on the host can watch it. So this doesn't work on hosts that only run v2. Docker's documentation lists v2 as the default since Fedora 31, Debian 11 and Ubuntu 21.10. Check first:
 
 ```bash
 stat -fc %T /sys/fs/cgroup        # cgroup2fs = v2, tmpfs = v1
@@ -70,13 +76,16 @@ sh -c "echo \$\$ > /tmp/v1/job/cgroup.procs"
 cat /result
 ```
 
+The result depends on who starts the script:
+
+| Started by | Runs as | Where |
+|------------|---------|-------|
+| You, by running `/release.sh` | Your user in the container | Inside the container, nothing gained |
+| The kernel, through `release_agent` | root | On the host |
+
+If a reverse shell comes back without root on the host, the script was started inside the container. Check with `id` and `hostname`: a random 12-character hostname usually means you are still in the container.
+
 If the `rdma` controller isn't available, try another v1 controller that the host has mounted, for example `-o memory`.
-
-How `notify_on_release` in the child cgroup reaches the `release_agent` of the root of the mounted hierarchy:
-
-![](../../Attachments/Pasted%20image%2020240427011318.png)
-
-Big thanks to Edu for helping me understand this.
 
 ## Detection and Mitigation
 
@@ -96,5 +105,11 @@ Big thanks to Edu for helping me understand this.
 
 - [Trail of Bits: Understanding Docker container escapes](https://blog.trailofbits.com/2019/07/19/understanding-docker-container-escapes/) (original PoC by Felix Wilhelm)
 - [Ubuntu Security: CVE-2022-0492](https://ubuntu.com/security/CVE-2022-0492)
+- [Linux kernel: Control Groups version 1](https://docs.kernel.org/admin-guide/cgroup-v1/cgroups.html) (sections 1.3 and 1.4: `release_agent` and `notify_on_release`)
+- [Unit 42: CVE-2022-0492, container escape via cgroups](https://unit42.paloaltonetworks.com/cve-2022-0492-cgroups/)
 - [Linux kernel: Control Group v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
 - Based on: TryHackMe, [*Container Vulnerabilities*](https://tryhackme.com/room/containervulnerabilitiesDG)
+
+## Acknowledgments
+
+With thanks to Edu, whose help clarified how `notify_on_release` and `release_agent` work together.
