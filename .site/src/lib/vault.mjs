@@ -85,7 +85,7 @@ const listOf = (list) => ({
 export const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // 4. Links, figures, callouts and code.
-const local = /^(https?:\/\/)([^/:]*[^a-z.0-9-][^/:]*|[^/:.]*|[\d.]+|(.*\.)?(target|victim|attacker|evil|bank|site|example)\.\w+|.*\.(thm|htb|local|internal|example|test|lab|corp))([:/?#]|$)/i;
+const local = /^(https?:\/\/)([^/:?#]*[^a-z.0-9\-/:?#][^/:?#]*|[^/:.?#]*|[\d.]+|([^/:?#]*\.)?(target|victim|attacker|evil|bank|site|example)\.\w+|[^/:?#]*\.(thm|htb|local|internal|example|test|lab|corp))([:/?#]|$)/i;
 export const used = { figures: new Set(), images: new Map() };
 for (const n of notes) {
   n.figures = [];
